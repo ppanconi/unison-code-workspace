@@ -347,3 +347,21 @@ data.io.tests.data = do
   threePer = Optional.toGenericException ((Row.threePct  (Optional.toGenericException ( List.at 1 rows)))) 
   ensure (assertEquals threePer 0.419)
   check ((List.size rows) == 2)
+
+data.io.tests.form : '{IO, Exception} [Result]
+data.io.tests.form = do
+  params = 
+    Params.Params
+        [2]
+        ["2023-2024"]
+        [66]
+        [55]
+        None
+        None
+        (Some "2023-09-01")
+        (Some "2024-08-01")
+        2
+  rows = Optional.toGenericException (Either.right (rowsFromHtml (page params)))
+  -- threePer = Optional.toGenericException ((Row.threePct  (Optional.toGenericException ( List.at 1 rows)))) 
+  -- ensure (assertEquals threePer 0.419)
+  check ((List.size rows) == 2)

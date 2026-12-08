@@ -1,0 +1,234 @@
+openapi.collectList : [Either Text a] -> Either Text [a]
+openapi.collectList es =
+  use List :+
+  go acc = cases
+    [] -> Right acc
+    e +: rest ->
+      match e with
+        Left err -> Left err
+        Right value -> go (acc :+ value) rest
+  go [] es
+
+openapi.eitherMap : (a -> b) -> Either Text a -> Either Text b
+openapi.eitherMap f e = match e with
+  Left err -> Left err
+  Right value -> Right (f value)
+
+openapi.schemaIsOptional : Schema a -> Boolean
+openapi.schemaIsOptional schema =
+  Schema.expr schema (schemas.Schematic.isOption())
+    |> schemas.Schema.Constant.value
+
+openapi.fieldIsRequired : Schema a -> schemas.FieldModifier a -> Boolean
+openapi.fieldIsRequired schema modifier = match modifier with
+  schemas.FieldModifier.Default _ -> false
+  schemas.FieldModifier.Required -> not (openapi.schemaIsOptional schema)
+
+openapi.jsonSchema : lib.kingsleyh_openapi_1_0_7.v3_0_3.JsonSchemaType -> lib.kingsleyh_openapi_1_0_7.v3_0_3.JsonSchema
+openapi.jsonSchema schemaType =
+  lib.kingsleyh_openapi_1_0_7.v3_0_3.JsonSchema.JsonSchema
+    schemaType
+    None
+    None
+    None
+    None
+    None
+    None
+    false
+    None
+    false
+    None
+    None
+    None
+    None
+    None
+    false
+    None
+    None
+    []
+    []
+    false
+    None
+    false
+    false
+    None
+    None
+    None
+    false
+
+openapi.inlineSchema : lib.kingsleyh_openapi_1_0_7.v3_0_3.JsonSchemaType -> lib.kingsleyh_openapi_1_0_7.v3_0_3.SchemaOrRef
+openapi.inlineSchema schemaType =
+  lib.kingsleyh_openapi_1_0_7.v3_0_3.SchemaOrRef.InlineSchema
+    (openapi.jsonSchema schemaType)
+
+openapi.primitiveSchematic : schemas.PrimitiveSchematic (schemas.Schema.Constant lib.kingsleyh_openapi_1_0_7.v3_0_3.SchemaOrRef)
+openapi.primitiveSchematic =
+  schemas.PrimitiveSchematic.PrimitiveSchematic
+    (schemas.Schema.Constant.Constant lib.kingsleyh_openapi_1_0_7.v3_0_3.booleanSchema)
+    (schemas.Schema.Constant.Constant lib.kingsleyh_openapi_1_0_7.v3_0_3.stringSchema)
+    (schemas.Schema.Constant.Constant lib.kingsleyh_openapi_1_0_7.v3_0_3.integerSchema)
+    (schemas.Schema.Constant.Constant lib.kingsleyh_openapi_1_0_7.v3_0_3.integerSchema)
+    (schemas.Schema.Constant.Constant lib.kingsleyh_openapi_1_0_7.v3_0_3.numberSchema)
+    (schemas.Schema.Constant.Constant lib.kingsleyh_openapi_1_0_7.v3_0_3.stringSchema)
+    (schemas.Schema.Constant.Constant lib.kingsleyh_openapi_1_0_7.v3_0_3.stringSchema)
+    (schemas.Schema.Constant.Constant lib.kingsleyh_openapi_1_0_7.v3_0_3.stringSchema)
+    (schemas.Schema.Constant.Constant lib.kingsleyh_openapi_1_0_7.v3_0_3.stringSchema)
+    (schemas.Schema.Constant.Constant lib.kingsleyh_openapi_1_0_7.v3_0_3.stringSchema)
+    (schemas.Schema.Constant.Constant lib.kingsleyh_openapi_1_0_7.v3_0_3.stringSchema)
+    (schemas.Schema.Constant.Constant lib.kingsleyh_openapi_1_0_7.v3_0_3.integerSchema)
+    (schemas.Schema.Constant.Constant lib.kingsleyh_openapi_1_0_7.v3_0_3.numberSchema)
+
+openapi.primitiveToSchemaOrRef : schemas.Schema.Primitive a -> lib.kingsleyh_openapi_1_0_7.v3_0_3.SchemaOrRef
+openapi.primitiveToSchemaOrRef prim =
+  schemas.Schema.Primitive.run openapi.primitiveSchematic prim
+    |> schemas.Schema.Constant.value
+
+openapi.schemaToSchemaOrRef : Schema a -> Either Text lib.kingsleyh_openapi_1_0_7.v3_0_3.SchemaOrRef
+openapi.schemaToSchemaOrRef schema =
+  Schema.expr schema openapi.schemaSchematic
+    |> schemas.Schema.Constant.value
+
+openapi.schemaSchematic : schemas.Schematic (schemas.Schema.Constant (Either Text lib.kingsleyh_openapi_1_0_7.v3_0_3.SchemaOrRef))
+openapi.schemaSchematic =
+  schemas.Schematic.Schematic
+    (hints prim -> schemas.Schema.Constant.Constant (Right (openapi.primitiveToSchemaOrRef prim)))
+    (hints product -> schemas.Schema.Constant.Constant (openapi.productToSchemaOrRef product))
+    (hints sum -> schemas.Schema.Constant.Constant (openapi.sumToSchemaOrRef hints sum))
+    (hints elemSchema -> schemas.Schema.Constant.Constant (openapi.listToSchemaOrRef elemSchema))
+    (hints _keySchema valueSchema -> schemas.Schema.Constant.Constant (openapi.mapToSchemaOrRef valueSchema))
+    (schema -> schemas.Schema.Constant.Constant (openapi.optionalToSchemaOrRef schema))
+    (_ -> schemas.Schema.Constant.Constant (Left "openapi: cyclic schemas are not supported yet"))
+    (_ _ _ -> schemas.Schema.Constant.Constant (Left "openapi: bijection schemas are not supported yet"))
+    (_ _ _ -> schemas.Schema.Constant.Constant (Left "openapi: refinement schemas are not supported yet"))
+
+openapi.listToSchemaOrRef : Schema a -> Either Text lib.kingsleyh_openapi_1_0_7.v3_0_3.SchemaOrRef
+openapi.listToSchemaOrRef schema =
+  match openapi.schemaToSchemaOrRef schema with
+    Left err -> Left err
+    Right itemSchema ->
+      Right
+        (openapi.inlineSchema
+          (lib.kingsleyh_openapi_1_0_7.v3_0_3.JsonSchemaType.ArraySchema itemSchema))
+
+openapi.mapToSchemaOrRef : Schema v -> Either Text lib.kingsleyh_openapi_1_0_7.v3_0_3.SchemaOrRef
+openapi.mapToSchemaOrRef valueSchema =
+  match openapi.schemaToSchemaOrRef valueSchema with
+    Left err -> Left err
+    Right valueSchemaOrRef ->
+      Right
+        (openapi.inlineSchema
+          (lib.kingsleyh_openapi_1_0_7.v3_0_3.JsonSchemaType.ObjectSchema Map.empty (Some valueSchemaOrRef)))
+
+openapi.optionalToSchemaOrRef : Schema a -> Either Text lib.kingsleyh_openapi_1_0_7.v3_0_3.SchemaOrRef
+openapi.optionalToSchemaOrRef schema =
+  openapi.schemaToSchemaOrRef schema
+
+openapi.productToSchemaOrRef : schemas.Schema.Product a -> Either Text lib.kingsleyh_openapi_1_0_7.v3_0_3.SchemaOrRef
+openapi.productToSchemaOrRef product =
+  use List :+
+  fields =
+    schemas.Schema.Product.mapFields
+      (name schema modifier ->
+        openapi.eitherMap
+          (schemaOrRef ->
+            (name, schemaOrRef, openapi.fieldIsRequired schema modifier))
+          (openapi.schemaToSchemaOrRef schema))
+      product
+  match openapi.collectList fields with
+    Left err -> Left err
+    Right entries ->
+      properties = Map.fromList (List.map (cases (name, schemaOrRef, _req) -> (name, schemaOrRef)) entries)
+      required =
+        go acc = cases
+          [] -> acc
+          (name, _schemaOrRef, isRequired) +: rest ->
+            next = if isRequired then acc :+ name else acc
+            go next rest
+        go [] entries
+      schema =
+        openapi.jsonSchema
+          (lib.kingsleyh_openapi_1_0_7.v3_0_3.JsonSchemaType.ObjectSchema properties None)
+      schemaWithRequired = lib.kingsleyh_openapi_1_0_7.v3_0_3.JsonSchema.required.set required schema
+      Right (lib.kingsleyh_openapi_1_0_7.v3_0_3.SchemaOrRef.InlineSchema schemaWithRequired)
+
+openapi.discriminatorFromHints : schemas.Hints -> Optional lib.kingsleyh_openapi_1_0_7.v3_0_3.Discriminator
+openapi.discriminatorFromHints hints =
+  match schemas.Hints.get lib.baccata_schemas_0_1_0.schemas.json.hints.JsonFieldDiscriminator.schema hints with
+    None -> None
+    Some (lib.baccata_schemas_0_1_0.schemas.json.hints.JsonFieldDiscriminator.JsonFieldDiscriminator fieldName) ->
+      Some (lib.kingsleyh_openapi_1_0_7.v3_0_3.Discriminator.Discriminator fieldName Map.empty)
+
+openapi.sumToSchemaOrRef : schemas.Hints -> schemas.Schema.Sum a -> Either Text lib.kingsleyh_openapi_1_0_7.v3_0_3.SchemaOrRef
+openapi.sumToSchemaOrRef hints sum =
+  alts =
+    schemas.Schema.Sum.mapAlts
+      (name schema ->
+        openapi.eitherMap
+          (schemaOrRef -> (name, schemaOrRef))
+          (openapi.schemaToSchemaOrRef schema))
+      sum
+      |> List.Nonempty.toList
+  match openapi.collectList alts with
+    Left err -> Left err
+    Right entries ->
+      schemaOrRefs = List.map (cases (_name, schemaOrRef) -> schemaOrRef) entries
+      baseSchema =
+        openapi.jsonSchema
+          (lib.kingsleyh_openapi_1_0_7.v3_0_3.JsonSchemaType.OneOf schemaOrRefs)
+      schemaWithDisc =
+        match openapi.discriminatorFromHints hints with
+          None -> baseSchema
+          Some disc ->
+            lib.kingsleyh_openapi_1_0_7.v3_0_3.JsonSchema.discriminator.set (Some disc) baseSchema
+      Right (lib.kingsleyh_openapi_1_0_7.v3_0_3.SchemaOrRef.InlineSchema schemaWithDisc)
+
+openapi.statsQueryRouteSpec : Either Text lib.kingsleyh_openapi_1_0_7.openapi.routes.RouteSpec
+openapi.statsQueryRouteSpec =
+  match openapi.schemaToSchemaOrRef api.paramsSchema with
+    Left err -> Left err
+    Right paramsSchema ->
+      match openapi.schemaToSchemaOrRef api.rowsResponseSchema with
+        Left err -> Left err
+        Right rowsSchema ->
+          match openapi.schemaToSchemaOrRef api.errorResponseSchema with
+            Left err -> Left err
+            Right errorSchema ->
+              path =
+                lib.kingsleyh_openapi_1_0_7.openapi.routes.root
+                  |> lib.kingsleyh_openapi_1_0_7.openapi.routes.segment "stats"
+                  |> lib.kingsleyh_openapi_1_0_7.openapi.routes.segment "query"
+              route =
+                lib.kingsleyh_openapi_1_0_7.openapi.routes.routeSpec
+                  lib.kingsleyh_openapi_1_0_7.openapi.routes.HttpMethod.POST
+                  path
+                  "basketball statistics"
+                  |> lib.kingsleyh_openapi_1_0_7.openapi.routes.withOperationId "statsQuery"
+                  |> lib.kingsleyh_openapi_1_0_7.openapi.routes.withTags ["basketbal stats"]
+                  |> lib.kingsleyh_openapi_1_0_7.openapi.routes.withRequestBody "Params" paramsSchema
+                  |> lib.kingsleyh_openapi_1_0_7.openapi.routes.withResponses
+                    [ lib.kingsleyh_openapi_1_0_7.openapi.routes.okResponse "Success" rowsSchema
+                    , lib.kingsleyh_openapi_1_0_7.openapi.routes.serverErrorResponse "Internal Server Error" errorSchema
+                    ]
+              Right route
+
+openapi.apiSpec : Either Text lib.kingsleyh_openapi_1_0_7.v3_0_3.OpenApiSpec
+openapi.apiSpec =
+  match openapi.statsQueryRouteSpec with
+    Left err -> Left err
+    Right route ->
+      spec =
+        lib.kingsleyh_openapi_1_0_7.v3_0_3.spec
+          "Basketball Statistics"
+          "0.1.0"
+          |> lib.kingsleyh_openapi_1_0_7.openapi.routes.addRoutes [route]
+      specWithServer =
+        lib.kingsleyh_openapi_1_0_7.v3_0_3.OpenApiSpec.servers.set
+          [lib.kingsleyh_openapi_1_0_7.v3_0_3.server "http://localhost:8888"]
+          spec
+      Right specWithServer
+
+openapi.apiSpecJson : Either Text Json
+openapi.apiSpecJson =
+  openapi.eitherMap
+    lib.kingsleyh_openapi_1_0_7.v3_0_3.toJson
+    openapi.apiSpec

@@ -247,9 +247,9 @@ api.statsQuery = do
       response = RowsResponse.RowsResponse rows
       Route.respond.ok.json (JsonWriter.run api.rowsResponseWriter response)
 
-api.routes : '{IO, Route, Exception, Threads} ()
-api.routes =
-  api.statsQuery
+-- api.routes : '{IO, Route, Exception, Threads} ()
+-- api.routes =
+--   api.statsQuery
 
 api.main : '{IO, Exception} ()
 api.main = do

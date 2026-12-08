@@ -1,0 +1,18 @@
+api.openapiSpecRoute : '{IO, Exception, Route} ()
+api.openapiSpecRoute = do
+  use Parser /
+  Route.noCapture GET (Parser.s "open-api")
+  match openapi.apiSpecJson with
+    Left err ->
+      printLine ("OpenAPI error " ++ err)
+      response = ErrorResponse.ErrorResponse err
+      status = Status 500 "Internal Server Error"
+      Route.respond.status.json status (JsonWriter.run api.errorResponseWriter response)
+    Right specJson ->
+      Route.respond.ok.json specJson
+
+api.routes : '{IO, Route, Exception, Threads} ()
+api.routes =
+  use Route <|>
+  api.statsQuery <|> api.openapiSpecRoute
+  
